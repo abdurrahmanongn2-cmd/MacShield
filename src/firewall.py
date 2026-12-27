@@ -11,34 +11,40 @@ def check_firewall():
         result = subprocess.run(
             [
                 "sudo",
+                "-n",
                 "/usr/libexec/ApplicationFirewall/socketfilterfw",
                 "--getglobalstate"
             ],
             capture_output=True,
             text=True,
-            timeout=10
+            timeout=5
         )
 
-        output = result.stdout.strip()
+        output = result.stdout.strip().lower()
 
-        if "enabled" in output.lower():
+        if "enabled" in output:
             status = "ACTIVE"
             print("[ACTIVE] macOS Firewall is enabled")
 
-        elif "disabled" in output.lower():
+        elif "disabled" in output:
             status = "DISABLED"
             print("[WARNING] macOS Firewall is disabled")
 
         else:
             status = "UNKNOWN"
             print("[UNKNOWN] Firewall status unavailable")
-            print(output)
+            print(result.stdout)
+            print(result.stderr)
 
         return status
 
+    except subprocess.TimeoutExpired:
+        print("[UNKNOWN] Firewall check timed out")
+        return "UNKNOWN"
+
     except Exception as error:
         print("[ERROR]", error)
-        return "ERROR"
+        return "UNKNOWN"
 
 
 if __name__ == "__main__":
