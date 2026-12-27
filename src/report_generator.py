@@ -6,26 +6,28 @@ from datetime import datetime
 from collections import Counter
 
 
-def generate_report(system_info, port_findings, firewall_status):
-
-    # ==========================================
-    # REPORT DATA
-    # ==========================================
-
-    report = {
-        "scan_date": datetime.now().isoformat(),
-        "system": system_info,
-        "open_ports": port_findings,
-        "firewall": firewall_status
-    }
+def generate_report(system_info, port_findings, firewall_status, security_result):
 
     os.makedirs("reports", exist_ok=True)
 
+    scan_date = datetime.now().isoformat()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    score = security_result["score"]
+    deductions = security_result["deductions"]
 
     # ==========================================
     # JSON REPORT
     # ==========================================
+
+    report = {
+        "project": "MacShield",
+        "scan_date": scan_date,
+        "system": system_info,
+        "open_ports": port_findings,
+        "firewall": firewall_status,
+        "security_score": security_result
+    }
 
     json_file = f"reports/macshield_{timestamp}.json"
 
@@ -52,6 +54,45 @@ def generate_report(system_info, port_findings, firewall_status):
         "LOW": low_count,
         "INFO": info_count
     })
+
+    # ==========================================
+    # SCORE COLOR
+    # ==========================================
+
+    if score >= 80:
+        score_color = "safe"
+        score_label = "GOOD / İYİ"
+    elif score >= 50:
+        score_color = "warning"
+        score_label = "NEEDS ATTENTION / İNCELEME GEREKLİ"
+    else:
+        score_color = "danger"
+        score_label = "CRITICAL / KRİTİK"
+
+    # ==========================================
+    # DEDUCTIONS
+    # ==========================================
+
+    deduction_rows = ""
+
+    for item in deductions:
+
+        reason = html.escape(str(item.get("reason", "-")))
+        points = html.escape(str(item.get("points", 0)))
+
+        deduction_rows += f"""
+        <tr>
+            <td>{reason}</td>
+            <td class="danger">-{points}</td>
+        </tr>
+        """
+
+    if not deduction_rows:
+        deduction_rows = """
+        <tr>
+            <td colspan="2">No deductions / Puan kesintisi yok</td>
+        </tr>
+        """
 
     # ==========================================
     # PORT TABLE
@@ -129,7 +170,7 @@ def generate_report(system_info, port_findings, firewall_status):
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title>MacShield | Security Dashboard</title>
+<title>MacShield Security Dashboard</title>
 
 <style>
 
@@ -187,6 +228,7 @@ header {{
     color: var(--green);
     margin-top: 20px;
     font-size: 13px;
+    line-height: 1.8;
 }}
 
 .scan-date {{
@@ -237,10 +279,34 @@ h2 {{
     font-weight: bold;
 }}
 
+.score-status {{
+    margin-top: 12px;
+    font-size: 12px;
+}}
+
+.score-track {{
+    height: 12px;
+    background: #183322;
+    border-radius: 20px;
+    overflow: hidden;
+    margin-top: 18px;
+}}
+
+.score-fill {{
+    height: 100%;
+    width: {score}%;
+    background: var(--green);
+    border-radius: 20px;
+}}
+
 .high {{ color: var(--red); }}
 .review {{ color: var(--yellow); }}
 .low {{ color: var(--green); }}
 .info {{ color: var(--blue); }}
+
+.danger {{ color: var(--red); }}
+.safe {{ color: var(--green); }}
+.warning {{ color: var(--yellow); }}
 
 .chart-layout {{
     display: flex;
@@ -308,18 +374,6 @@ td {{
     font-weight: bold;
 }}
 
-.danger {{
-    color: var(--red);
-}}
-
-.safe {{
-    color: var(--green);
-}}
-
-.warning {{
-    color: var(--yellow);
-}}
-
 .firewall-box {{
     background: #101b13;
     border: 1px solid var(--border);
@@ -382,7 +436,7 @@ YEREL SİBER GÜVENLİK ANALİZ ARACI
 
 <p class="scan-date">
 SCAN DATE / TARAMA TARİHİ:
-{html.escape(report["scan_date"])}
+{html.escape(scan_date)}
 </p>
 
 </header>
@@ -396,40 +450,70 @@ SCAN DATE / TARAMA TARİHİ:
 <div class="cards">
 
 <div class="metric">
-<div class="metric-label">
-OPEN PORTS / AÇIK PORTLAR
-</div>
-<div class="metric-value">
-{len(port_findings)}
-</div>
+<div class="metric-label">OPEN PORTS / AÇIK PORTLAR</div>
+<div class="metric-value">{len(port_findings)}</div>
 </div>
 
 <div class="metric">
-<div class="metric-label">
-HIGH RISK / YÜKSEK RİSK
-</div>
-<div class="metric-value high">
-{high_count}
-</div>
+<div class="metric-label">HIGH RISK / YÜKSEK RİSK</div>
+<div class="metric-value high">{high_count}</div>
 </div>
 
 <div class="metric">
-<div class="metric-label">
-REVIEW / İNCELEME
-</div>
-<div class="metric-value review">
-{review_count}
-</div>
+<div class="metric-label">REVIEW / İNCELEME</div>
+<div class="metric-value review">{review_count}</div>
 </div>
 
 <div class="metric">
+<div class="metric-label">LOW RISK / DÜŞÜK RİSK</div>
+<div class="metric-value low">{low_count}</div>
+</div>
+
+</div>
+</div>
+
+<!-- SECURITY SCORE -->
+
+<div class="section">
+
+<h2>SECURITY SCORE / GÜVENLİK PUANI</h2>
+
+<div class="metric">
+
 <div class="metric-label">
-LOW RISK / DÜŞÜK RİSK
+MACSHIELD SECURITY SCORE / GÜVENLİK PUANI
 </div>
-<div class="metric-value low">
-{low_count}
+
+<div class="metric-value {score_color}">
+{score}/100
 </div>
+
+<div class="score-status {score_color}">
+{score_label}
 </div>
+
+<div class="score-track">
+<div class="score-fill"></div>
+</div>
+
+</div>
+
+<br>
+
+<h2>SCORE DEDUCTIONS / PUAN KESİNTİLERİ</h2>
+
+<div class="table-wrapper">
+
+<table>
+
+<tr>
+<th>REASON / NEDEN</th>
+<th>POINTS / PUAN</th>
+</tr>
+
+{deduction_rows}
+
+</table>
 
 </div>
 
@@ -502,9 +586,7 @@ LOW RISK / DÜŞÜK RİSK
 <h2>FIREWALL STATUS / GÜVENLİK DUVARI</h2>
 
 <div class="firewall-box {firewall_class}">
-
 ● {firewall_tr} / {firewall_en}
-
 </div>
 
 </div>
@@ -626,6 +708,7 @@ labels.forEach((label, index) => {{
     dot.style.backgroundColor = colors[index];
 
     name.appendChild(dot);
+
     name.appendChild(
         document.createTextNode(
             label + " / " + translations[label]
@@ -666,4 +749,5 @@ labels.forEach((label, index) => {{
 
 if __name__ == "__main__":
     print("MacShield Report Generator")
-    print("Run the main application using: python src/main.py")
+    print("Run: python src/main.py")
+
